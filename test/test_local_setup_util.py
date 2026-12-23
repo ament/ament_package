@@ -136,6 +136,76 @@ def test_handle_unknown_type_raises(util_sh: ModuleType, tmp_path: Path) -> None
             'bogus', 'x', prefix=str(tmp_path))
 
 
+@pytest.mark.parametrize('dsv_type', [
+    'append-non-duplicate',
+    'prepend-non-duplicate',
+    'prepend-non-duplicate-if-exists',
+])
+def test_handle_list_type_missing_semicolon_raises(
+    util_sh: ModuleType, tmp_path: Path, dsv_type: str,
+) -> None:
+    with pytest.raises(RuntimeError, match="doesn't contain a semicolon"):
+        util_sh.handle_dsv_types_except_source(
+            dsv_type, 'MY_VAR', prefix=str(tmp_path))
+
+
+@pytest.mark.parametrize('dsv_type', [
+    'append-non-duplicate',
+    'prepend-non-duplicate',
+    'prepend-non-duplicate-if-exists',
+])
+def test_process_dsv_list_type_missing_semicolon_raises(
+    util_sh: ModuleType, tmp_path: Path, dsv_type: str,
+) -> None:
+    dsv = tmp_path / 'test.dsv'
+    dsv.write_text(f'{dsv_type};MY_VAR\n', encoding='utf-8')
+    with pytest.raises(
+        RuntimeError,
+        match=r"Line 1 in .*test\.dsv.*doesn't contain a semicolon",
+    ):
+        util_sh.process_dsv_file(str(dsv), str(tmp_path), primary_extension='sh')
+
+
+def test_process_dsv_list_type_empty_value_uses_prefix(
+    util_sh: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv('MY_PREFIX_VAR', raising=False)
+    dsv = tmp_path / 'test.dsv'
+    dsv.write_text('prepend-non-duplicate;MY_PREFIX_VAR;\n', encoding='utf-8')
+    commands = util_sh.process_dsv_file(
+        str(dsv), str(tmp_path), primary_extension='sh')
+    assert commands == [f'export MY_PREFIX_VAR="{tmp_path}{os.pathsep}$MY_PREFIX_VAR"']
+
+
+@pytest.mark.parametrize('remainder', [
+    'no_extension',
+    '',
+    '.hidden',
+])
+def test_process_dsv_source_without_extension_raises(
+    util_sh: ModuleType, tmp_path: Path, remainder: str,
+) -> None:
+    dsv = tmp_path / 'test.dsv'
+    dsv.write_text(f'source;{remainder}\n', encoding='utf-8')
+    with pytest.raises(
+        RuntimeError,
+        match=r"Line 1 in .*test\.dsv.*doesn't have a file extension",
+    ):
+        util_sh.process_dsv_file(str(dsv), str(tmp_path), primary_extension='sh')
+
+
+def test_process_dsv_source_with_extension(
+    util_sh: ModuleType, tmp_path: Path,
+) -> None:
+    util_sh.FORMAT_STR_INVOKE_SCRIPT = 'source "{script_path}"'
+    dsv = tmp_path / 'test.dsv'
+    dsv.write_text('source;share/foo/hook.sh\n', encoding='utf-8')
+    commands = util_sh.process_dsv_file(
+        str(dsv), str(tmp_path), primary_extension='sh')
+    expected = tmp_path / 'share/foo/hook.sh'
+    assert commands == [f'source "{expected}"']
+
+
 # --- end to end (run the shipped script standalone) -------------------------
 
 def _write_prefix_with_foo(tmp_path: Path) -> None:

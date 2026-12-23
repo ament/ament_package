@@ -293,9 +293,12 @@ def process_dsv_file(
         else:
             # group remaining source lines by basename
             path_without_ext, ext = os.path.splitext(remainder)
+            if not ext.startswith('.'):
+                raise RuntimeError(
+                    f"Line {i + 1} in '{dsv_path}' source path '{remainder}' "
+                    "doesn't have a file extension")
             if path_without_ext not in basenames:
                 basenames[path_without_ext] = set()
-            assert ext.startswith('.')
             ext = ext[1:]
             if ext in (primary_extension, additional_extension):
                 basenames[path_without_ext].add(ext)
@@ -356,9 +359,8 @@ def handle_dsv_types_except_source(
         DSV_TYPE_PREPEND_NON_DUPLICATE,
         DSV_TYPE_PREPEND_NON_DUPLICATE_IF_EXISTS
     ):
-        try:
-            env_name_and_values = remainder.split(';')
-        except ValueError:
+        env_name_and_values = remainder.split(';')
+        if len(env_name_and_values) < 2:
             raise RuntimeError(
                 "doesn't contain a semicolon separating the environment name "
                 'from the values')
